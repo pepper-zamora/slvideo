@@ -16,10 +16,13 @@
 # - HLS segments are cached whole.
 # - Simultaneous misses for the same chunk become one fetch from home
 #   (proxy_cache_lock), so N viewers cost about one stream of upload.
-# - Keys are item + range, not the random per-cast token, so a re-cast of the
-#   same item reuses the cache. Every request is still checked with slvideo
-#   first (auth_request to /check/<token>/<path>: 204 yes, 403 no), so tokens
-#   stop working when a cast ends, even for cached video.
+# - Direct files are keyed by item, version (MediaSourceId) and range, not
+#   by the random per-cast token or Jellyfin's per-cast PlaySessionId, so
+#   casting the same file again reuses the cache. HLS segments come from a
+#   new transcode every cast and are keyed by their full URL, so they are
+#   shared by the viewers of one cast only. Every request is still checked
+#   with slvideo first (auth_request to /check/<token>/<path>: 204 yes, 403
+#   no), so tokens stop working when a cast ends, even for cached video.
 
 proxy_cache_path /var/cache/nginx/slvideo levels=1:2 keys_zone=slvideo:20m max_size=15g inactive=24h use_temp_path=off;
 
@@ -73,7 +76,9 @@ server {
         auth_request /_slvideo_check;
         slice 4m;
         proxy_cache slvideo;
-        proxy_cache_key $slvideo_item$is_args$args$slice_range;
+        # The file's bytes depend only on the item and version; leave out
+        # PlaySessionId and DeviceId, which change with every cast.
+        proxy_cache_key $slvideo_item?MediaSourceId=$arg_MediaSourceId$slice_range;
         proxy_set_header Range $slice_range;
         proxy_cache_valid 200 206 24h;
         proxy_ignore_headers Cache-Control Expires Set-Cookie;
@@ -88,6 +93,7 @@ server {
     location /media/ {
         auth_request /_slvideo_check;
         proxy_cache slvideo;
+        # Segments belong to one transcode (PlaySessionId in the query).
         proxy_cache_key $slvideo_item$is_args$args;
         proxy_cache_valid 200 24h;
         proxy_ignore_headers Cache-Control Expires Set-Cookie;

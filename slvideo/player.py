@@ -280,6 +280,7 @@ class Player:
                 self.queue[self.index + 1 : self.index + 1] = items
             else:
                 self.queue += items
+            self._save()  # so a restart keeps the additions
             await self._report("progress")
             return
         self.controller = controller

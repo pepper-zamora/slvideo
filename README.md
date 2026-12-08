@@ -300,7 +300,8 @@ page. Click it for the full remote control:
   screen for everyone.
 - **Next** and **Previous** move through the queue. Previous restarts the
   current item if it's more than 5 seconds in.
-- **Repeat**: repeat one item, or the whole queue. The setting is kept for
+- **Repeat**: repeat one item, or the whole queue. A repeated item keeps
+  the audio track and subtitles chosen for it. The setting is kept for
   later casts until you change it.
 - **Audio** and **Subtitles** can be changed during playback. The screen
   reloads the stream at the same position.
@@ -310,9 +311,15 @@ page. Click it for the full remote control:
   viewer.
 
 When the queue ends or someone presses Stop, the screen goes back to the
-idle picture. So it does after 5 minutes with nobody watching
-(`SLVIDEO_IDLE_STOP_MINUTES`), which catches a cast left on repeat or
-paused.
+idle picture.
+
+**Nobody watching for 5 minutes stops it too.** If no avatar has the player
+loaded for 5 minutes in a row (everyone left, logged off, or turned media
+off), slvideo stops the cast by itself, exactly as if someone had pressed
+Stop. This catches a cast left on repeat or paused. It counts while paused
+as well. Someone arriving within the 5 minutes resets the clock; after
+that, cast again to start over. Change the time, or turn it off with `0`,
+with `SLVIDEO_IDLE_STOP_MINUTES` in `slvideo.env`.
 
 ### Who's in charge
 
@@ -338,8 +345,10 @@ to go back to the idle picture.
   play and how playback is going, as `viewer <id> hello|playing|periodic|error`
   lines. These are the first place to look when someone sees nothing. No
   report from a viewer means it never loaded the page (its media settings).
-- Restart: `sudo systemctl restart slvideo`. What was playing resumes, and
-  open players reload themselves when the player page changes.
+- Restart: `sudo systemctl restart slvideo`. What was playing resumes at
+  the right position (paused if it was paused), and open players reload
+  themselves when the player page changes. After a reboot, slvideo keeps
+  trying to resume for about 5 minutes while Jellyfin starts up.
 - Status: `curl http://127.0.0.1:8099/state` and `curl http://127.0.0.1:8099/stats`.
 - Update: `cd /var/lib/jellyfin/slvideo/app && sudo -u jellyfin git pull`,
   then `sudo -u jellyfin ../venv/bin/pip install -r requirements.txt` and
@@ -358,7 +367,7 @@ to go back to the idle picture.
   bitrate × viewers, not × screens. `SLVIDEO_MAX_BITRATE` caps the bitrate. See the
   [traffic addendum](#addendum-traffic-bandwidth-and-a-cloud-cache).
 - When a transcoded item repeats (Jellyfin's repeat button), it is transcoded
-  again on every pass.
+  again on every pass. The 5-minute idle stop ends it once nobody watches.
 - After casting, Jellyfin's web player doesn't follow the progress in its
   remote-control view, though Jellyfin itself has the right position and the
   buttons work.
@@ -400,7 +409,8 @@ Some things to know:
 - **Avatars count even when they aren't watching closely.** Anyone nearby
   with media auto-play on loads the stream.
 - **Repeat costs the same every pass.** A transcoded item on repeat is
-  transcoded and sent again each time.
+  transcoded and sent again each time, until nobody has watched for
+  `SLVIDEO_IDLE_STOP_MINUTES` (5).
 - **Data caps.** Check whether your ISP limits monthly traffic.
 - The [statistics display](#8-statistics-display-optional) shows the live
   numbers: **Total** is the upload slvideo is causing right now.
@@ -436,7 +446,10 @@ How it fits together:
   everything else under `/sl/` (player page, websocket, still image,
   `/stats`) straight to slvideo at home.
 - nginx keeps recent video on the VM's disk (15 GB, kept 24 hours after last
-  use, in the example). Before serving anything, cached or not, it asks
+  use, in the example). A file played as it is (MP4/WebM) is reused when the
+  same item is cast again; transcoded video is new for every cast, so it's
+  shared only among the viewers of that cast. Before serving anything,
+  cached or not, it asks
   slvideo (`/check/...`) whether the request belongs to the current cast,
   so video stays private to whatever is on the screen right now.
 - At home, slvideo listens on `0.0.0.0`, and the router forwards TCP port

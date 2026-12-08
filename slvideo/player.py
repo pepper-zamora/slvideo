@@ -240,8 +240,9 @@ class Player:
         items = await self.jf.expand_items(d.get("ItemIds") or [], controller)
         if not items:
             return
-        for i in items:
-            i[CASTER] = controller
+        if controller:
+            for i in items:
+                i[CASTER] = controller
         cmd = d.get("PlayCommand", "PlayNow")
         if cmd in ("PlayNext", "PlayLast") and self.current:
             if cmd == "PlayNext":
@@ -344,8 +345,9 @@ class Player:
         await self._end_current()
         item = self.queue[index]
         iid = item["Id"]
-        # Whoever queued this item; older saved state has no CASTER: the queue's starter.
-        caster = item.get(CASTER, self.controller)
+        # Whoever queued this item; if unknown (no caster sent, or older saved
+        # state), the person who started the queue.
+        caster = item.get(CASTER) or self.controller
         info = await self.jf.playback_info(
             iid,
             media_source_id=media_source_id,

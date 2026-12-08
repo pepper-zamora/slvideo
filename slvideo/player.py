@@ -178,40 +178,57 @@ class Player:
         except OSError as e:
             log.warning("could not save playback state: %s", e)
 
+    # Seconds between attempts to resume after a restart, while Jellyfin
+    # isn't answering yet (it may still be starting after a reboot).
+    RESTORE_DELAYS = (2, 5, 10, 20, 30, 60, 60, 60, 60)
+
     async def restore(self) -> None:
-        """Pick up where we were before a restart, if anything was playing."""
+        """Pick up where we were before a restart, if anything was playing.
+
+        Retries for a few minutes while Jellyfin is unreachable. The saved
+        state is only replaced once something plays (or a new cast or Stop
+        comes in), so a failed resume never throws it away.
+        """
         try:
             data = json.loads(self._saved_file.read_text())
         except (OSError, ValueError):
             return
-        async with self.lock:
-            if self.current is not None:
-                return
-            now = time.time()
-            pos = data["anchor_pos"]
-            if not data["paused"] and now > data["anchor_time"]:
-                pos += now - data["anchor_time"]
-            self.queue = data["queue"]
-            self.controller = data.get("controller")
-            self.repeat = data.get("repeat", "RepeatNone")
-            try:
-                await self._start(
-                    data["index"],
-                    start_pos=pos,
-                    media_source_id=data.get("media_source_id"),
-                    audio_index=data.get("audio_index"),
-                    subtitle_index=data.get("subtitle_index"),
-                )
-                if data["paused"] and self.current:
-                    self.paused = True
-                    self._set_anchor(pos)
-                    self._changed()
-                    await self._report("progress", "pause")
-                log.info("resumed after restart at %.1f s", pos)
-            except Exception:
-                log.exception("could not resume after restart")
-                self.current = None
-                self._changed()
+        gen = self.gen
+        for attempt, wait in enumerate((*self.RESTORE_DELAYS, None), 1):
+            async with self.lock:
+                if self.current is not None or self.gen != gen:
+                    return  # someone cast or stopped meanwhile: that wins
+                now = time.time()
+                pos = data["anchor_pos"]
+                if not data["paused"] and now > data["anchor_time"]:
+                    pos += now - data["anchor_time"]
+                self.queue = data["queue"]
+                self.controller = data.get("controller")
+                self.repeat = data.get("repeat", "RepeatNone")
+                try:
+                    await self._start(
+                        data["index"],
+                        start_pos=pos,
+                        media_source_id=data.get("media_source_id"),
+                        audio_index=data.get("audio_index"),
+                        subtitle_index=data.get("subtitle_index"),
+                    )
+                    if data["paused"] and self.current:
+                        self.paused = True
+                        self._set_anchor(pos)
+                        self._changed()
+                        await self._report("progress", "pause")
+                    log.info("resumed after restart at %.1f s", pos)
+                    return
+                except Exception as e:
+                    self.current = None
+                    self.queue = []
+                    self.index = -1
+                    if wait is None:
+                        log.error("could not resume after restart (%d attempts): %s", attempt, e)
+                        return
+                    log.warning("could not resume yet (%s); retrying in %d s", type(e).__name__, wait)
+            await asyncio.sleep(wait)
 
     def broadcast(self, message: dict[str, Any]) -> None:
         for fn in list(self.listeners):

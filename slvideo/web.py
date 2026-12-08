@@ -91,8 +91,12 @@ async def _connect_when_signed_in(jf: Jellyfin, player: Player) -> None:
         tok = jf.state.load_token()
         if tok:
             jf.reload_token()
-    await player.restore()
-    await jf.run(player.handle)
+    # Resuming may wait for Jellyfin; meanwhile, be a cast target already.
+    restore = asyncio.create_task(player.restore())
+    try:
+        await jf.run(player.handle)
+    finally:
+        restore.cancel()
 
 
 def _page_version() -> str:

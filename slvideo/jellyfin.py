@@ -85,6 +85,14 @@ class AuthError(Exception):
     pass
 
 
+class HTTPError(RuntimeError):
+    """Jellyfin answered with an HTTP error status (other than 401)."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.status = status
+
+
 class State:
     """The service's persistent identity: device id and access token."""
 
@@ -144,7 +152,7 @@ class Jellyfin:
                 raise AuthError(f"{method} {path}: 401 Unauthorized")
             if r.status >= 400:
                 text = await r.text()
-                raise RuntimeError(f"{method} {path}: HTTP {r.status}: {text[:300]}")
+                raise HTTPError(f"{method} {path}: HTTP {r.status}: {text[:300]}", r.status)
             if r.content_type == "application/json":
                 return await r.json()
             return None

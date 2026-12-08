@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from .config import Config
-from .jellyfin import TICKS, Jellyfin
+from .jellyfin import TICKS, HTTPError, Jellyfin
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +31,20 @@ STATIC_CONTAINERS = {"mp4", "m4v", "mov", "webm"}
 # what their own account may see, and the item plays even if the person who
 # started the queue couldn't see it.
 CASTER = "SlvideoCaster"
+
+
+class Unplayable(Exception):
+    """This item can't be played here (refused by Jellyfin, or no stream a
+    browser can play); the queue should move past it."""
+
+
+def is_unplayable(e: BaseException) -> bool:
+    """A failure that belongs to the item, not to the connection: skip the
+    item. Network trouble and Jellyfin's own 5xx errors are not the item's
+    fault, so they don't count (skipping would run through the whole queue)."""
+    if isinstance(e, Unplayable):
+        return True
+    return isinstance(e, HTTPError) and 400 <= e.status < 500
 
 
 @dataclass
@@ -342,7 +356,40 @@ class Player:
         subtitle_index: int | None = None,
         delay: float | None = None,
     ) -> None:
+        """Play queue item `index`. An item that can't be played is skipped
+        (with a warning) for the next one; if none is left, stop. Other
+        failures (Jellyfin unreachable) are raised, with nothing playing."""
         await self._end_current()
+        while 0 <= index < len(self.queue):
+            try:
+                await self._open(
+                    index,
+                    start_pos=start_pos,
+                    media_source_id=media_source_id,
+                    audio_index=audio_index,
+                    subtitle_index=subtitle_index,
+                    delay=delay,
+                )
+                return
+            except Exception as e:
+                if not is_unplayable(e):
+                    raise
+                log.warning("skipping %r: %s", display_title(self.queue[index]), e)
+            index += 1
+            start_pos, media_source_id, audio_index, subtitle_index, delay = 0.0, None, None, None, None
+        log.info("nothing playable left in the queue")
+        await self._stop()
+
+    async def _open(
+        self,
+        index: int,
+        *,
+        start_pos: float = 0.0,
+        media_source_id: str | None = None,
+        audio_index: int | None = None,
+        subtitle_index: int | None = None,
+        delay: float | None = None,
+    ) -> None:
         item = self.queue[index]
         iid = item["Id"]
         # Whoever queued this item; if unknown (no caster sent, or older saved
@@ -379,8 +426,7 @@ class Player:
             kind, method = "hls", "Transcode"
             path = strip_credentials(ms["TranscodingUrl"])
         else:
-            log.error("no playable stream for %s", iid)
-            return
+            raise Unplayable("no stream a browser can play")
         ticks = ms.get("RunTimeTicks") or item.get("RunTimeTicks") or 0
         self.index = index
         bitrate = int(ms.get("Bitrate") or 0) if kind == "file" else stream_bitrate(ms.get("TranscodingUrl", ""))
@@ -408,7 +454,7 @@ class Player:
     def _pick_source(info: dict[str, Any], media_source_id: str | None) -> dict[str, Any]:
         sources = info.get("MediaSources") or []
         if not sources:
-            raise RuntimeError(f"no media sources: {info.get('ErrorCode')}")
+            raise Unplayable(f"no media sources: {info.get('ErrorCode')}")
         for s in sources:
             if media_source_id and s.get("Id") == media_source_id:
                 return s
@@ -485,6 +531,7 @@ class Player:
                         await self._report("progress", "timeupdate")
             except Exception:
                 log.exception("tick failed")
+                self._changed()  # make sure viewers match whatever state we ended in
 
     async def _report(self, event: str, event_name: str | None = None) -> None:
         c = self.current

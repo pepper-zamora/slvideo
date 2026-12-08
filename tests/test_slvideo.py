@@ -717,3 +717,24 @@ def test_stats_for_the_in_world_display(run, tmp_path):
             await r.cleanup()
 
     run(body())
+
+
+def test_silent_viewers_are_dropped(run, tmp_path, monkeypatch):
+    """A page that stops pinging (closed, or frozen by its browser) stops counting as a viewer."""
+    import slvideo.web as webmod
+    monkeypatch.setattr(webmod, "VIEWER_SILENCE", 1)
+
+    async def body():
+        fake, app, url, runners = await setup_pair(tmp_path)
+        async with aiohttp.ClientSession() as http:
+            async with http.ws_connect(url + "/ws", autoping=True) as quiet, http.ws_connect(url + "/ws") as live:
+                await quiet.receive_json(timeout=5); await live.receive_json(timeout=5)
+                assert len(app[CLIENTS]) == 2
+                for _ in range(6):  # the live one keeps pinging; the quiet one says nothing
+                    await live.send_json({"type": "ping", "t": 0})
+                    await asyncio.sleep(0.4)
+                assert len(app[CLIENTS]) == 1
+        for r in reversed(runners):
+            await r.cleanup()
+
+    run(body())

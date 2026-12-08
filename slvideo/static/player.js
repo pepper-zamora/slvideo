@@ -103,6 +103,12 @@
   let ws = null;
   let pingCount = 0;
   let pollTimer = null;
+  let leaving = false;
+
+  // Leaving the page (a reload, or the face set to a new address): hang up now rather than
+  // leave the server counting a page that may linger frozen in the browser's cache.
+  window.addEventListener("pagehide", () => { leaving = true; if (ws) ws.close(); stopPolling(); });
+  window.addEventListener("pageshow", (ev) => { if (ev.persisted) { leaving = false; if (!ws) connect(); } });
 
   function connect() {
     const url = new URL("ws", location.href);
@@ -110,7 +116,7 @@
     ws = new WebSocket(url);
     ws.onopen = () => { stopPolling(); pingCount = 0; ping(); report("hello"); };
     ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
-    ws.onclose = () => { ws = null; startPolling(); setTimeout(connect, 3000); };
+    ws.onclose = () => { ws = null; if (!leaving) { startPolling(); setTimeout(connect, 3000); } };
     ws.onerror = () => { try { ws.close(); } catch (e) { /* closing anyway */ } };
   }
 

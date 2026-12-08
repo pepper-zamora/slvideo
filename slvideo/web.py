@@ -143,6 +143,9 @@ def _broadcast(app: web.Application, msg: dict[str, Any]) -> None:
 
 NO_CACHE = {"Cache-Control": "no-cache"}
 
+# Seconds a viewer may send nothing before it is dropped (pages ping every 15 s).
+VIEWER_SILENCE = 40
+
 
 async def index(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE)
@@ -190,7 +193,20 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
 
     send_task = asyncio.create_task(sender())
     try:
-        async for msg in ws:
+        while True:
+            # A live page pings every 15 s. One that goes quiet is gone (closed, or frozen
+            # by its browser after a reload: the browser still answers protocol pings, so
+            # the heartbeat alone never notices), so stop counting it as a viewer.
+            try:
+                msg = await ws.receive(timeout=VIEWER_SILENCE)
+            except asyncio.TimeoutError:
+                log.info("viewer %x silent for %d s: dropped", id(ws) & 0xFFFF, VIEWER_SILENCE)
+                app[CLIENTS].discard(q)  # before closing: a frozen page never answers the close
+                await ws.close()
+                break
+            if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING,
+                            aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                break
             if msg.type != aiohttp.WSMsgType.TEXT:
                 continue
             try:

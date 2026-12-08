@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slvideo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  video, #idle { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .overlay { z-index: 2; }
+  .hidden { display: none !important; }
+  .overlay {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    font: 600 3.2vh/1.3 system-ui, sans-serif; color: #fff;
+    background: rgba(0, 0, 0, .65); padding: .5em 1em; border-radius: .4em;
+    max-width: 80%; text-align: center; pointer-events: none;
+  }
+  #title { bottom: 6%; }
+  #msg { top: 8%; }
+  #msg b { display: block; }
+  #unmute { top: 50%; transform: translate(-50%, -50%); font-size: 5vh; }
+</style>
+</head>
+<body>
+<img id="idle" alt="" class="hidden">
+<video id="video" class="hidden" playsinline preload="auto"></video>
+<div id="title" class="overlay hidden"></div>
+<div id="msg" class="overlay hidden"></div>
+<div id="unmute" class="overlay hidden">🔇 Click for sound</div>
+<script src="hls.min.js"></script>
+<script src="player.js"></script>
+</body>
+</html>

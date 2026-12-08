@@ -1,0 +1,28 @@
+[Unit]
+Description=slvideo: synchronized Jellyfin video for Second Life
+After=network-online.target jellyfin.service
+Wants=network-online.target
+
+[Service]
+User=jellyfin
+Group=jellyfin
+EnvironmentFile=/var/lib/jellyfin/slvideo/slvideo.env
+WorkingDirectory=/var/lib/jellyfin/slvideo/app
+ExecStart=/var/lib/jellyfin/slvideo/venv/bin/python -m slvideo serve
+# Restarting also covers a listen address not being up yet at boot.
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/jellyfin/slvideo/state
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

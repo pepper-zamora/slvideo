@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#0d1117"/>
+  <rect x="40" y="40" width="1200" height="640" fill="none" stroke="#3b4351" stroke-width="6" stroke-dasharray="24 16"/>
+  <g fill="none" stroke="#3b4351" stroke-width="10" stroke-linejoin="round">
+    <rect x="540" y="200" width="200" height="140" rx="16"/>
+    <circle cx="590" cy="245" r="16"/>
+    <path d="M550 330 L610 280 L650 310 L690 270 L730 330"/>
+  </g>
+  <text x="640" y="430" text-anchor="middle" font-family="system-ui, sans-serif" font-size="56" fill="#8b949e">Place your still image here</text>
+  <text x="640" y="495" text-anchor="middle" font-family="system-ui, sans-serif" font-size="26" fill="#57606a">Shown whenever nothing is cast. Set SLVIDEO_IDLE_IMAGE in slvideo.env.</text>
+  <text x="640" y="535" text-anchor="middle" font-family="system-ui, sans-serif" font-size="26" fill="#57606a">Cast from Jellyfin to “Second Life” to start a video.</text>
+</svg>

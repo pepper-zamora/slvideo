@@ -1,0 +1,104 @@
+# slvideo media cache, for a cloud VM in front of a home server.
+# See "Addendum: traffic, bandwidth and a cloud cache" in README.md.
+#
+# Install on the VM as /etc/nginx/conf.d/slvideo-cache.conf. It listens only on
+# localhost; the VM's HTTPS server (Caddy in the README's example) sends
+# /sl/media/* here, with the /sl prefix already stripped.
+#
+# Replace home.example.net (the "set $home" line) with your home server's public DNS
+# name or address. Port 8099 there must be forwarded to slvideo and should
+# accept connections only from this VM.
+#
+# - Direct files (".../Videos/<id>/stream?static=true...") are fetched by
+#   browsers in byte ranges, so they're cached in 4 MB slices (slice module;
+#   Debian's nginx-light has it).
+# - HLS playlists (.m3u8) change while Jellyfin transcodes: never cached.
+# - HLS segments are cached whole.
+# - Simultaneous misses for the same chunk become one fetch from home
+#   (proxy_cache_lock), so N screens cost about one stream of upload.
+# - Keys are item + range, not the random per-cast token, so a re-cast of the
+#   same item reuses the cache. Every request is still checked with slvideo
+#   first (auth_request to /check/<token>/<path>: 204 yes, 403 no), so tokens
+#   stop working when a cast ends, even for cached video.
+
+proxy_cache_path /var/cache/nginx/slvideo levels=1:2 keys_zone=slvideo:20m max_size=15g inactive=24h use_temp_path=off;
+
+log_format slvideo_cache '$time_iso8601 $upstream_cache_status $status $body_bytes_sent "$request" rt=$request_time';
+
+map $request_uri $slvideo_check_uri {
+    ~^/media/(?<slvideo_rest>.+)$ /check/$slvideo_rest;
+    default /check/none;
+}
+map $uri $slvideo_item {
+    ~^/media/[^/]+/(?<slvideo_path>.+)$ $slvideo_path;
+    default $uri;
+}
+
+# Re-resolve the home name every 5 minutes, for dynamic home addresses.
+resolver 1.1.1.1 9.9.9.9 valid=300s ipv6=off;
+
+server {
+    listen 127.0.0.1:8100;
+    access_log /var/log/nginx/slvideo-cache.log slvideo_cache;
+
+    set $home home.example.net;
+
+    # Cap on each fetch from home: 1.5 MB/s = 12 Mb/s, 1.5x real time for an
+    # 8 Mb/s stream (SLVIDEO_MAX_BITRATE). Players still buffer ahead, but the
+    # first viewer can't pull a whole file in one burst and swamp the uplink.
+    proxy_limit_rate 1500000;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 10s;
+    proxy_read_timeout 60s;
+
+    # Token check (see the maps above).
+    location = /_slvideo_check {
+        internal;
+        proxy_pass http://$home:8099$slvideo_check_uri;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Range "";
+        proxy_cache off;
+    }
+
+    # HLS playlists: pass through, never cache (slvideo checks the token itself).
+    location ~ \.m3u8$ {
+        proxy_pass http://$home:8099;
+    }
+
+    # Direct file streams: slice cache.
+    location ~ ^/media/[^/]+/Videos/[^/]+/stream {
+        auth_request /_slvideo_check;
+        slice 4m;
+        proxy_cache slvideo;
+        proxy_cache_key $slvideo_item$is_args$args$slice_range;
+        proxy_set_header Range $slice_range;
+        proxy_cache_valid 200 206 24h;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_cache_lock on;
+        proxy_cache_lock_age 30s;
+        proxy_cache_lock_timeout 30s;
+        add_header X-Cache $upstream_cache_status always;
+        proxy_pass http://$home:8099;
+    }
+
+    # Everything else under /media/ (HLS segments): cache whole responses.
+    location /media/ {
+        auth_request /_slvideo_check;
+        proxy_cache slvideo;
+        proxy_cache_key $slvideo_item$is_args$args;
+        proxy_cache_valid 200 24h;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_cache_lock on;
+        proxy_cache_lock_age 30s;
+        proxy_cache_lock_timeout 30s;
+        add_header X-Cache $upstream_cache_status always;
+        proxy_pass http://$home:8099;
+    }
+
+    location / {
+        return 404;
+    }
+}

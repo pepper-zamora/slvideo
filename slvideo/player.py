@@ -26,6 +26,12 @@ log = logging.getLogger(__name__)
 
 STATIC_CONTAINERS = {"mp4", "m4v", "mov", "webm"}
 
+# Key added to each queued item: the Jellyfin user who queued it. The item is
+# played as them, so someone who adds to another person's queue only reaches
+# what their own account may see, and the item plays even if the person who
+# started the queue couldn't see it.
+CASTER = "SlvideoCaster"
+
 
 @dataclass
 class Current:
@@ -73,8 +79,8 @@ class Player:
         self.anchor_pos = 0.0
         self.anchor_time = 0.0
         self.gen = 0
-        # The Jellyfin user who cast the current queue; items are looked up
-        # and played as them, so they only get what their account may see.
+        # The Jellyfin user who started the current queue. Each queued item
+        # also remembers who queued it (CASTER) and is played as them.
         self.controller: str | None = None
         # Jellyfin's repeat mode for this device: RepeatNone, RepeatOne (loop the current
         # item forever) or RepeatAll (loop the queue). Kept across casts and restarts.
@@ -139,7 +145,7 @@ class Player:
             if c is None:
                 self._saved_file.unlink(missing_ok=True)
                 return
-            keep = ("Id", "Name", "Type", "MediaType", "SeriesName", "ParentIndexNumber", "IndexNumber", "RunTimeTicks")
+            keep = ("Id", "Name", "Type", "MediaType", "SeriesName", "ParentIndexNumber", "IndexNumber", "RunTimeTicks", CASTER)
             data = {
                 "queue": [{k: i[k] for k in keep if k in i} for i in self.queue],
                 "index": self.index,
@@ -234,6 +240,8 @@ class Player:
         items = await self.jf.expand_items(d.get("ItemIds") or [], controller)
         if not items:
             return
+        for i in items:
+            i[CASTER] = controller
         cmd = d.get("PlayCommand", "PlayNow")
         if cmd in ("PlayNext", "PlayLast") and self.current:
             if cmd == "PlayNext":
@@ -336,12 +344,14 @@ class Player:
         await self._end_current()
         item = self.queue[index]
         iid = item["Id"]
+        # Whoever queued this item; older saved state has no CASTER: the queue's starter.
+        caster = item.get(CASTER, self.controller)
         info = await self.jf.playback_info(
             iid,
             media_source_id=media_source_id,
             audio_index=audio_index,
             subtitle_index=subtitle_index,
-            user_id=self.controller,
+            user_id=caster,
         )
         ms = self._pick_source(info, media_source_id)
         direct = self._direct_ok(ms, audio_index)
@@ -353,7 +363,7 @@ class Player:
                 audio_index=audio_index,
                 subtitle_index=subtitle_index,
                 allow_direct=False,
-                user_id=self.controller,
+                user_id=caster,
             )
             ms = self._pick_source(info, ms["Id"])
         psid = info.get("PlaySessionId") or secrets.token_hex(16)

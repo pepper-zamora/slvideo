@@ -16,7 +16,7 @@ import random
 import re
 import secrets
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from .config import Config
@@ -31,6 +31,15 @@ STATIC_CONTAINERS = {"mp4", "m4v", "mov", "webm"}
 # what their own account may see, and the item plays even if the person who
 # started the queue couldn't see it.
 CASTER = "SlvideoCaster"
+# Key added to each queued item: its id in the queue, reported to Jellyfin as
+# PlaylistItemId (both for the current item and in NowPlayingQueue, so
+# Jellyfin's queue view can tell which entry is playing).
+QUEUE_ID = "SlvideoPlaylistItemId"
+
+
+def queue_id(item: dict[str, Any]) -> str:
+    """The item's id in the queue, made on first use (also for older saved state)."""
+    return item.setdefault(QUEUE_ID, secrets.token_hex(8))
 
 
 class Unplayable(Exception):
@@ -61,7 +70,7 @@ class Current:
     audio_index: int | None
     subtitle_index: int | None
     bitrate: int = 0  # bits/s of the stream each viewer receives (0 = unknown)
-    playlist_item_id: str = field(default_factory=lambda: secrets.token_hex(8))
+    playlist_item_id: str = ""  # the queue entry's id (QUEUE_ID)
 
     @property
     def src(self) -> str:
@@ -159,7 +168,7 @@ class Player:
             if c is None:
                 self._saved_file.unlink(missing_ok=True)
                 return
-            keep = ("Id", "Name", "Type", "MediaType", "SeriesName", "ParentIndexNumber", "IndexNumber", "RunTimeTicks", CASTER)
+            keep = ("Id", "Name", "Type", "MediaType", "SeriesName", "ParentIndexNumber", "IndexNumber", "RunTimeTicks", CASTER, QUEUE_ID)
             data = {
                 "queue": [{k: i[k] for k in keep if k in i} for i in self.queue],
                 "index": self.index,
@@ -461,6 +470,7 @@ class Player:
             audio_index=audio_index if audio_index is not None else ms.get("DefaultAudioStreamIndex"),
             subtitle_index=subtitle_index,
             bitrate=bitrate or (0 if kind == "file" else self.cfg.max_bitrate),
+            playlist_item_id=queue_id(item),
         )
         self.paused = False
         self._set_anchor(start_pos, self.cfg.start_delay if delay is None else delay)
@@ -576,7 +586,7 @@ class Player:
             "SubtitleStreamIndex": c.subtitle_index if c.subtitle_index is not None else -1,
             "RepeatMode": self.repeat,
             "PlaylistItemId": c.playlist_item_id,
-            "NowPlayingQueue": [{"Id": i["Id"], "PlaylistItemId": f"q{n}"} for n, i in enumerate(self.queue)],
+            "NowPlayingQueue": [{"Id": i["Id"], "PlaylistItemId": queue_id(i)} for i in self.queue],
         }
         if event_name:
             body["EventName"] = event_name

@@ -71,6 +71,7 @@ class Current:
     subtitle_index: int | None
     bitrate: int = 0  # bits/s of the stream each viewer receives (0 = unknown)
     playlist_item_id: str = ""  # the queue entry's id (QUEUE_ID)
+    artist: str = ""  # first artist of a music video or song ("" otherwise), for the music video title
 
     @property
     def src(self) -> str:
@@ -145,6 +146,7 @@ class Player:
                 "src": c.src,
                 "kind": c.kind,
                 "title": c.title,
+                "artist": c.artist,
                 "duration": c.duration,
                 "paused": self.paused,
                 "pos": self.anchor_pos,
@@ -172,7 +174,7 @@ class Player:
             if c is None:
                 self._saved_file.unlink(missing_ok=True)
                 return
-            keep = ("Id", "Name", "Type", "MediaType", "SeriesName", "ParentIndexNumber", "IndexNumber", "RunTimeTicks", CASTER, QUEUE_ID)
+            keep = ("Id", "Name", "Type", "MediaType", "Artists", "SeriesName", "ParentIndexNumber", "IndexNumber", "RunTimeTicks", CASTER, QUEUE_ID)
             data = {
                 "queue": [{k: i[k] for k in keep if k in i} for i in self.queue],
                 "index": self.index,
@@ -475,6 +477,7 @@ class Player:
             subtitle_index=subtitle_index,
             bitrate=bitrate or (0 if kind == "file" else self.cfg.max_bitrate),
             playlist_item_id=queue_id(item),
+            artist=first_artist(item),
         )
         self.paused = False
         self._set_anchor(start_pos, self.cfg.start_delay if delay is None else delay)
@@ -625,6 +628,14 @@ def summarize(data: Any) -> Any:
         ids = data["ItemIds"]
         return {**data, "ItemIds": ids[:3] + [f"... {len(ids)} in all"]}
     return data
+
+
+def first_artist(item: dict[str, Any]) -> str:
+    """The first artist of a music video or song, as Jellyfin lists it; "" for anything else."""
+    if item.get("Type") not in ("MusicVideo", "Audio"):
+        return ""
+    artists = item.get("Artists") or []
+    return str(artists[0]) if artists else ""
 
 
 def display_title(item: dict[str, Any]) -> str:

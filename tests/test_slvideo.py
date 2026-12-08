@@ -17,7 +17,7 @@ import pytest
 from aiohttp import web
 
 from slvideo.config import Config
-from slvideo.player import strip_credentials
+from slvideo.player import first_artist, strip_credentials
 from slvideo.web import CLIENTS, PLAYER, create_app
 
 SECRET = "SECRETTOKEN123"
@@ -189,6 +189,13 @@ def test_strip_credentials():
     assert strip_credentials("a?b=1&api_key=X") == "a?b=1"
     assert strip_credentials("a?b=1&ApiKey=X&c=2") == "a?b=1&c=2"
     assert strip_credentials('URI="x.m3u8?api_key=Y"') == 'URI="x.m3u8"'
+
+
+def test_first_artist_only_for_music():
+    assert first_artist({"Type": "MusicVideo", "Name": "Artist - Song", "Artists": ["Artist", "Guest"]}) == "Artist"
+    assert first_artist({"Type": "Audio", "Artists": ["Singer"]}) == "Singer"
+    assert first_artist({"Type": "MusicVideo"}) == ""
+    assert first_artist({"Type": "Movie", "Artists": ["Someone"]}) == ""
 
 
 def test_idle_then_play_file(run, tmp_path):

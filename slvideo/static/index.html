@@ -16,6 +16,16 @@
     max-width: 80%; text-align: center; pointer-events: none;
   }
   #title { bottom: 6%; }
+  /* Music video mode: title over artist at the bottom right, inside the title-safe area
+     (10% in from each edge), as text with a shadow instead of a box. */
+  body.mode-music #title {
+    left: auto; right: 10%; bottom: 10%; transform: none; text-align: right;
+    background: none; padding: 0; border-radius: 0; max-width: 60%;
+    /* A drop shadow down and to the right, plus a soft dark edge so it reads on bright scenes. */
+    text-shadow: .07em .07em .1em rgba(0, 0, 0, .9), 0 0 .35em rgba(0, 0, 0, .6);
+  }
+  body.mode-music #title .song { font: 700 4.2vh/1.15 system-ui, sans-serif; }
+  body.mode-music #title .artist { font: 400 3.2vh/1.25 system-ui, sans-serif; opacity: .9; }
   #msg { top: 8%; }
   #msg b { display: block; }
   #unmute { top: 50%; transform: translate(-50%, -50%); font-size: 5vh; }

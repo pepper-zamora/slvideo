@@ -10,6 +10,12 @@
   const msgBox = document.getElementById("msg");
   const unmuteBox = document.getElementById("unmute");
 
+  // Display mode, from the page address (the screen script sets it):
+  //   general  the title centred near the bottom (default)
+  //   music    "Title" over "Artist" at the bottom right, like a music video channel
+  const MODE = new URLSearchParams(location.search).get("mode") === "music" ? "music" : "general";
+  document.body.classList.add("mode-" + MODE);
+
   function showSurfaces(on) {
     video.classList.toggle("hidden", !on);
   }
@@ -208,7 +214,8 @@
     } else {
       video.src = v.src;
     }
-    showTitle(v.title);
+    if (MODE === "music") setMusicTitle(v.title, v.artist);  // shown by musicTitleTick, by position
+    else showTitle(v.title);
   }
 
   function unload() {
@@ -305,6 +312,39 @@
 
   // ---- overlays ----------------------------------------------------------
 
+  // "Artist - Title" -> ["Title", "Artist"]. Jellyfin's artist, when it has one, says where
+  // the artist ends (artist names can contain " - " too); otherwise the first " - " does.
+  function splitMusicTitle(text, artist) {
+    if (artist && text.startsWith(artist + " - ")) return [text.slice(artist.length + 3), artist];
+    const i = text.indexOf(" - ");
+    if (i > 0) return [text.slice(i + 3), text.slice(0, i)];
+    return [text, artist || ""];
+  }
+
+  function setMusicTitle(text, artist) {
+    const [song, who] = splitMusicTitle(text || "", artist);
+    const a = document.createElement("div"), b = document.createElement("div");
+    a.className = "song"; a.textContent = song;
+    b.className = "artist"; b.textContent = who;
+    titleBox.replaceChildren(a, ...(who ? [b] : []));
+  }
+
+  // Music video mode, the way music channels do it: the title is on screen from 0:02 to
+  // 0:09, and again from 9 s before the end to 2 s before the end (when the length is
+  // known). Driven by the shared clock's position, so every viewer shows it together,
+  // late joiners included, and it stays put while paused.
+  const MV_START = [2, 9], MV_END = [9, 2];
+  function musicTitleTick() {
+    if (MODE !== "music") return;
+    let on = false;
+    if (st && st.mode === "video" && titleBox.textContent) {
+      const p = target(), d = st.video.duration || 0;
+      on = (p >= MV_START[0] && p < MV_START[1])
+        || (d > MV_START[1] + MV_END[0] && p >= d - MV_END[0] && p < d - MV_END[1]);
+    }
+    titleBox.classList.toggle("hidden", !on);
+  }
+
   let titleTimer = null;
   function showTitle(text) {
     if (!text) return;
@@ -338,6 +378,7 @@
   });
 
   setInterval(sync, 200);
+  setInterval(musicTitleTick, 200);
   setInterval(() => report("periodic"), 15000);
   video.addEventListener("playing", () => report("playing"));
   connect();

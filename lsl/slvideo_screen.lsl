@@ -1,5 +1,5 @@
 // slvideo screen
-// Version 2.2 (2026-12-07)
+// Version 2.3 (2026-12-08)
 //
 // Puts the synchronized slvideo player on one face of this prim. What plays
 // is chosen in Jellyfin ("Play On" -> Second Life); this script only shows it.
@@ -10,11 +10,16 @@
 //   Reset   clear the screen's media and set it again; this revives viewers
 //           whose media for the face got stuck (they show nothing at all)
 //   Info    list which faces carry media
+//   Mode    General: the title centred near the bottom (for films and shows)
+//           Music Video: "Title" over "Artist" at the bottom right
+// Music Video mode goes back to General by itself once nobody has watched for
+// 5 minutes (the same rule that stops slvideo when unwatched). The mode is kept
+// in the face's media address, so it survives a script reset.
 // The menu title also names the face you touched, to help find face numbers.
 // Messages go to the owner only, and only when asked (Info) or on failure.
 
 // Keep in step with the version comment at the top.
-string VERSION = "2.2";
+string VERSION = "2.3";
 
 // The face that shows the player. Touch the prim as its owner: the menu names
 // the face you touched.
@@ -31,6 +36,40 @@ integer WIDTH = 1280;
 integer HEIGHT = 720;
 
 integer gListen;
+integer gDialogUntil;      // unix time the open menu stops listening
+string gMode = "general";  // "general" or "music"
+integer gUnwatched;        // minutes in a row with nobody watching (Music Video mode)
+integer IDLE_MINUTES = 5;  // back to General after this long unwatched
+
+// The player page for the current mode.
+string pageUrl()
+{
+    if (gMode == "music") return PLAYER_URL + "?mode=music";
+    return PLAYER_URL;
+}
+
+// The mode the face already shows (it outlives script resets).
+string faceMode()
+{
+    string url = llList2String(llGetPrimMediaParams(SCREEN_FACE, [PRIM_MEDIA_CURRENT_URL]), 0);
+    if (llSubStringIndex(url, "mode=music") >= 0) return "music";
+    return "general";
+}
+
+// One timer serves both the open menu (timeout) and the unwatched check.
+updateTimer()
+{
+    if (gMode == "music" || gDialogUntil) llSetTimerEvent(60.0);
+    else llSetTimerEvent(0.0);
+}
+
+setMode(string m)
+{
+    gMode = m;
+    gUnwatched = 0;
+    show(pageUrl());
+    updateTimer();
+}
 
 string playerUrl()
 {
@@ -52,7 +91,7 @@ string hostOf(string url)
 show(string url)
 {
     integer status = llSetPrimMediaParams(SCREEN_FACE, [
-        PRIM_MEDIA_HOME_URL, PLAYER_URL,
+        PRIM_MEDIA_HOME_URL, pageUrl(),
         PRIM_MEDIA_CURRENT_URL, url,
         PRIM_MEDIA_AUTO_PLAY, TRUE,
         PRIM_MEDIA_AUTO_SCALE, TRUE,
@@ -77,7 +116,8 @@ info()
 {
     integer n = llGetNumberOfSides();
     integer f;
-    string out = "slvideo " + VERSION + ": screen face " + (string)SCREEN_FACE + " of " + (string)n + ", player " + PLAYER_URL;
+    string out = "slvideo " + VERSION + ": screen face " + (string)SCREEN_FACE + " of " + (string)n
+        + ", player " + PLAYER_URL + ", mode " + gMode;
     for (f = 0; f < n; ++f)
     {
         list m = llGetPrimMediaParams(f, [PRIM_MEDIA_CURRENT_URL, PRIM_MEDIA_AUTO_PLAY]);
@@ -93,7 +133,9 @@ default
     state_entry()
     {
         PLAYER_URL = playerUrl();
-        show(PLAYER_URL);
+        gMode = faceMode();
+        show(pageUrl());
+        updateTimer();
     }
 
     on_rez(integer param)
@@ -108,25 +150,47 @@ default
         integer chan = -1 - (integer)llFrand(1000000000.0);
         llListenRemove(gListen);
         gListen = llListen(chan, "", who, "");
-        llSetTimerEvent(60.0);
+        gDialogUntil = llGetUnixTime() + 60;
+        updateTimer();
         llDialog(who, "slvideo " + VERSION + "\nScreen face: " + (string)SCREEN_FACE
-            + "\nYou touched face: " + (string)llDetectedTouchFace(0), ["Reload", "Reset", "Info"], chan);
+            + "\nYou touched face: " + (string)llDetectedTouchFace(0)
+            + "\nMode: " + llList2String(["General", "Music Video"], gMode == "music"),
+            ["Mode", "Reload", "Reset", "Info"], chan);
     }
 
     listen(integer chan, string name, key id, string msg)
     {
+        if (msg == "Mode")
+        {
+            // Keep listening for the answer.
+            gDialogUntil = llGetUnixTime() + 60;
+            llDialog(id, "Screen mode (now " + llList2String(["General", "Music Video"], gMode == "music") + ")\n"
+                + "General: title centred near the bottom.\n"
+                + "Music Video: title over artist, bottom right.", ["General", "Music Video"], chan);
+            return;
+        }
         llListenRemove(gListen);
-        llSetTimerEvent(0.0);
-        if (msg == "Reload")
+        gDialogUntil = 0;
+        updateTimer();
+        if (msg == "General" || msg == "Music Video")
+        {
+            string m = "general";
+            if (msg == "Music Video") m = "music";
+            if (m != gMode) setMode(m);
+            llOwnerSay("slvideo: screen mode " + msg + ".");
+        }
+        else if (msg == "Reload")
         {
             // A changed URL makes every viewer reload the page.
-            show(PLAYER_URL + "?r=" + (string)llGetUnixTime());
+            string sep = "?";
+            if (gMode == "music") sep = "&";
+            show(pageUrl() + sep + "r=" + (string)llGetUnixTime());
             llOwnerSay("slvideo: reloading the player for everyone.");
         }
         else if (msg == "Reset")
         {
             llClearPrimMedia(SCREEN_FACE);
-            show(PLAYER_URL);
+            show(pageUrl());
             llOwnerSay("slvideo: screen media reset for everyone.");
         }
         else if (msg == "Info") info();
@@ -134,7 +198,20 @@ default
 
     timer()
     {
-        llListenRemove(gListen);
-        llSetTimerEvent(0.0);
+        if (gDialogUntil && llGetUnixTime() >= gDialogUntil)
+        {
+            llListenRemove(gListen);
+            gDialogUntil = 0;
+        }
+        // Music Video mode: is anyone watching? (slvideo's /stats counts connected viewers.)
+        if (gMode == "music") llHTTPRequest(PLAYER_URL + "stats", [], "");
+        updateTimer();
+    }
+
+    http_response(key req, integer status, list meta, string body)
+    {
+        if (gMode != "music" || status != 200) return;
+        if ((integer)llJsonGetValue(body, ["viewers"]) > 0) gUnwatched = 0;
+        else if (++gUnwatched >= IDLE_MINUTES) setMode("general");
     }
 }

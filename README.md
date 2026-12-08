@@ -238,6 +238,13 @@ to the player. Touch any **other** face (as the owner) for a menu:
 - **Reset**: clear the face's media and set it again. This revives viewers
   whose media got stuck and show nothing at all.
 - **Info**: list which faces carry media.
+- **Mode**: how titles show. **General** (the default) puts the title in a box
+  near the bottom centre for 6 seconds. **Music Video** shows the title over the
+  artist at the bottom right, inside the title-safe area, with a drop shadow,
+  from 0:02 to 0:09 and again for 7 seconds ending 2 seconds before the end.
+  An "Artist - Title" name is split at the artist Jellyfin lists (or at the
+  first " - "). The screen goes back to General after 5 minutes with nobody
+  watching. The mode is part of the page address (`?mode=music`).
 
 Instead of editing `DEFAULT_URL`, you can put the player URL in the prim's
 *Description* and reset the script. The description wins when it starts with

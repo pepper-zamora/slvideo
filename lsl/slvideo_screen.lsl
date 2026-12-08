@@ -1,5 +1,7 @@
 // slvideo screen
-// Version 2.3 (2026-12-08)
+
+string VERSION = "2.3";
+
 //
 // Puts the synchronized slvideo player on one face of this prim. What plays
 // is chosen in Jellyfin ("Play On" -> Second Life); this script only shows it.
@@ -17,9 +19,6 @@
 // in the face's media address, so it survives a script reset.
 // The menu title also names the face you touched, to help find face numbers.
 // Messages go to the owner only, and only when asked (Info) or on failure.
-
-// Keep in step with the version comment at the top.
-string VERSION = "2.3";
 
 // The face that shows the player. Touch the prim as its owner: the menu names
 // the face you touched.

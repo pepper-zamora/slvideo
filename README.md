@@ -557,6 +557,27 @@ Testing from inside your own network can be misleading, because many routers
 don't loop a connection to their own public address back in. Test the
 player URL from a phone on mobile data instead.
 
+## Tests
+
+For working on slvideo itself; a server install doesn't need them. From a
+clone of this repository, on any machine (no Jellyfin needed):
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt pytest playwright
+.venv/bin/playwright install chromium
+.venv/bin/python -m pytest -q
+```
+
+- `tests/test_slvideo.py` runs the server against a fake Jellyfin: casting,
+  queues and repeat, sign-in modes, skipping unplayable items, resuming after
+  a restart, the idle stop, `/stats`, and the media relay's lockdown (wrong
+  tokens, other items and other Jellyfin paths are refused).
+- `tests/test_browser_sync.py` opens two headless Chromium players, the second
+  joining late, and checks that they stay in step. It makes its own 90-second
+  test clip with ffmpeg on the first run (kept in `tests/media/`) and is
+  skipped if Playwright or ffmpeg is missing.
+
 ## Credits and license
 
 slvideo was written by [Claude Code](https://claude.com/claude-code)

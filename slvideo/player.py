@@ -502,10 +502,16 @@ class Player:
 
     async def _item_ended(self) -> None:
         """The current item played to its end: repeat it, wrap the queue, or move on."""
+        c = self.current
+        # Playing the same item again keeps its version, audio track and subtitles.
+        same = (
+            {"media_source_id": c.media_source_id, "audio_index": c.audio_index, "subtitle_index": c.subtitle_index}
+            if c else {}
+        )
         if self.repeat == "RepeatOne":
-            await self._start(self.index)
+            await self._start(self.index, **same)
         elif self.repeat == "RepeatAll" and self.index + 1 >= len(self.queue) and self.queue:
-            await self._start(0)
+            await self._start(0, **(same if self.index == 0 else {}))
         else:
             await self._advance(1)
 

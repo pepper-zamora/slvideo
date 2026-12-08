@@ -15,7 +15,7 @@
 # - HLS playlists (.m3u8) change while Jellyfin transcodes: never cached.
 # - HLS segments are cached whole.
 # - Simultaneous misses for the same chunk become one fetch from home
-#   (proxy_cache_lock), so N screens cost about one stream of upload.
+#   (proxy_cache_lock), so N viewers cost about one stream of upload.
 # - Keys are item + range, not the random per-cast token, so a re-cast of the
 #   same item reuses the cache. Every request is still checked with slvideo
 #   first (auth_request to /check/<token>/<path>: 204 yes, 403 no), so tokens

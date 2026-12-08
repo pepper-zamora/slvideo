@@ -1,8 +1,9 @@
-// slvideo_stats.lsl  version 1.1  (2026-12-07)
+// slvideo_stats.lsl  version 1.2  (2026-12-07)
 //
 // Floating text above this prim with slvideo's live numbers, three lines:
-//   Video:   bitrate of the stream each screen receives
-//   Viewers: screens connected to slvideo
+//   Video:   bitrate of the stream each viewer receives
+//   Viewers: connections to slvideo, one per avatar watching (three avatars
+//            at one screen count three)
 //   Total:   video x viewers (what the proxy sends out)
 // While nothing is cast (the idle image) the bitrate and total are 0.
 //
@@ -11,7 +12,7 @@
 // "stats". To override it without editing the script, put another URL in this
 // prim's description (starting with http) and reset the script.
 
-string VERSION = "1.1";
+string VERSION = "1.2";
 string DEFAULT_URL = "https://video.example.com/sl/stats";   // CHANGE THIS
 float INTERVAL = 10.0;           // seconds between updates
 vector COLOR = <0.6, 1.0, 0.6>;

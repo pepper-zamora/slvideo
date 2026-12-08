@@ -96,7 +96,7 @@ async def _connect_when_signed_in(jf: Jellyfin, player: Player) -> None:
 
 
 def _page_version() -> str:
-    """Changes whenever the player page or its scripts do, so open screens
+    """Changes whenever the player page or its scripts do, so open players
     know to reload after a deploy."""
     h = hashlib.sha256()
     for name in ("index.html", *STATIC_FILES):
@@ -195,7 +195,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
 
 async def stats(request: web.Request) -> web.Response:
     """Numbers for the in-world stats display: the stream's bitrate (bits/s), connected
-    screens, and their product (what the server sends out). Nothing else about the cast."""
+    viewers (one per avatar watching), and their product (what the server sends out). Nothing else about the cast."""
     c = request.app[PLAYER].current
     n = len(request.app[CLIENTS])
     rate = c.bitrate if c else 0

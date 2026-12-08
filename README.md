@@ -18,7 +18,7 @@ There are three parts:
 |---|---|
 | `slvideo/` | A small Python server that runs next to Jellyfin. It is the cast target, serves the player web page, and relays the current video. |
 | `lsl/slvideo_screen.lsl` | In-world script that puts the player page on one face of a prim. |
-| `lsl/slvideo_stats.lsl` | Optional in-world script that shows the stream's bitrate, the number of connected screens, and the total bandwidth as floating text. |
+| `lsl/slvideo_stats.lsl` | Optional in-world script that shows the stream's bitrate, the number of connected viewers, and the total bandwidth as floating text. |
 
 ## How it works
 
@@ -32,10 +32,10 @@ Jellyfin web UI ──"Play On"──▶ Jellyfin ──websocket──▶ slvid
   token. It stays connected over Jellyfin's websocket, receives Play and
   Playstate commands, and reports progress back.
 - **Shared timeline.** The server owns the clock: while playing, the position
-  at time *t* is `pos + (t − at)`. Every screen estimates the server's clock
+  at time *t* is `pos + (t − at)`. Every viewer estimates the server's clock
   and computes the same position. Small drift is fixed by nudging the playback
   speed (±10 %), large drift by seeking. A new item or seek starts a few
-  seconds in the future so every screen has loaded by then.
+  seconds in the future so every viewer has loaded by then.
 - **Streams.** MP4 (H.264/AAC) and WebM files are relayed as they are.
   Everything else is transcoded by Jellyfin to H.264/AAC HLS and played with
   [hls.js](https://github.com/video-dev/hls.js). Subtitles chosen in Jellyfin
@@ -103,16 +103,16 @@ most setups:
 | `SLVIDEO_STATE_DIR` | `/var/lib/jellyfin/slvideo/state` | Holds the device id, the access token, and what is playing (so a restart resumes). |
 | `SLVIDEO_IDLE_IMAGE` | built-in "Place your still image here" placeholder | Image shown when nothing is cast. Any format a browser shows, for example a 1280×720 JPEG. |
 | `SLVIDEO_DEVICE_NAME` | `Second Life` | The name in Jellyfin's *Play On* list. |
-| `SLVIDEO_MAX_BITRATE` | `8000000` | Anything above this many bits per second is transcoded down. Each screen pulls its own copy of the stream, so your upload is about bitrate × screens. |
+| `SLVIDEO_MAX_BITRATE` | `8000000` | Anything above this many bits per second is transcoded down. Every avatar watching makes its own connection and pulls its own copy of the stream, so your upload is about bitrate × viewers (three avatars at one screen count three times). |
 | `SLVIDEO_MAX_WIDTH` | `1920` | Anything wider is transcoded down. |
-| `SLVIDEO_START_DELAY`, `SLVIDEO_SEEK_DELAY` | `3`, `2` | Seconds of lead time after starting or seeking, so every screen has loaded before the clock runs. |
+| `SLVIDEO_START_DELAY`, `SLVIDEO_SEEK_DELAY` | `3`, `2` | Seconds of lead time after starting or seeking, so every viewer has loaded before the clock runs. |
 
 **Your still image.** Out of the box the screen shows a placeholder that
 says "Place your still image here" whenever nothing is cast. To use your own
 picture, copy it to the server (for example
 `/var/lib/jellyfin/slvideo/idle.jpg`, readable by `jellyfin`), uncomment the
 `SLVIDEO_IDLE_IMAGE` line and point it at the file. Any format a browser
-shows works; 1280×720 (16:9) fits the screen. Screens pick up a replaced
+shows works; 1280×720 (16:9) fits the screen. Viewers pick up a replaced
 image the next time they go idle.
 
 The `slvideo` wrapper you just installed runs commands with these settings.
@@ -253,8 +253,9 @@ shows "Click for sound".
      playing, idle, and when the server doesn't answer.
 3. Put it in the prim as a new script and save.
 
-It shows three lines: **Video** (bitrate of the stream each screen receives),
-**Viewers** (screens connected right now), and **Total** (the two
+It shows three lines: **Video** (bitrate of the stream each viewer receives),
+**Viewers** (connections to slvideo right now: one per avatar
+watching, even when several watch the same screen), and **Total** (the two
 multiplied: roughly what your server uploads). Touch it for its source URL
 and an immediate update. As with the screen, a URL in the prim's description
 overrides `DEFAULT_URL`.
@@ -321,12 +322,12 @@ to go back to the idle picture.
 
 ## Running it
 
-- Logs: `journalctl -u slvideo -f`. Each screen reports what its browser can
+- Logs: `journalctl -u slvideo -f`. Each viewer reports what its browser can
   play and how playback is going, as `viewer <id> hello|playing|periodic|error`
   lines. These are the first place to look when someone sees nothing. No
   report from a viewer means it never loaded the page (its media settings).
 - Restart: `sudo systemctl restart slvideo`. What was playing resumes, and
-  open screens reload themselves when the player page changes.
+  open players reload themselves when the player page changes.
 - Status: `curl http://127.0.0.1:8099/state` and `curl http://127.0.0.1:8099/stats`.
 - Update: `cd /var/lib/jellyfin/slvideo/app && sudo -u jellyfin git pull`,
   then `sudo -u jellyfin ../venv/bin/pip install -r requirements.txt` and
@@ -341,8 +342,8 @@ to go back to the idle picture.
 
 - As a shared device, slvideo has no user of its own, so Jellyfin records no
   resume points or watched status for what plays in Second Life.
-- Every screen downloads its own copy of the stream: upload ≈ bitrate ×
-  screens. `SLVIDEO_MAX_BITRATE` caps the bitrate. See the
+- Every avatar watching downloads its own copy of the stream: upload ≈
+  bitrate × viewers, not × screens. `SLVIDEO_MAX_BITRATE` caps the bitrate. See the
   [traffic addendum](#addendum-traffic-bandwidth-and-a-cloud-cache).
 - When a transcoded item repeats (Jellyfin's repeat button), it is transcoded
   again on every pass.
@@ -358,17 +359,19 @@ to go back to the idle picture.
 
 ### What to expect
 
-Every screen in Second Life is a separate web browser, one per avatar
-looking at it. Each one downloads its **own copy** of the video from your
-server, so upload traffic grows with every viewer:
+A screen in Second Life is not one shared video. Every avatar near it with
+media turned on runs its own small web browser inside their viewer, and that
+browser makes its **own connection** to your server and downloads its **own
+copy** of the video. Three avatars watching one screen are three
+connections and three streams; what counts is viewers, not screens:
 
-> upload ≈ stream bitrate × number of screens watching
+> upload ≈ stream bitrate × number of avatars watching
 
 The stream bitrate is at most `SLVIDEO_MAX_BITRATE` (default 8 Mb/s). Files
 under that limit in MP4 or WebM are sent as they are, often at 2–6 Mb/s;
 anything else is transcoded to about the limit.
 
-| Screens | Upload at 4 Mb/s | Upload at 8 Mb/s | Data for a 2-hour film at 8 Mb/s |
+| Viewers | Upload at 4 Mb/s | Upload at 8 Mb/s | Data for a 2-hour film at 8 Mb/s |
 |---:|---:|---:|---:|
 | 1 | 4 Mb/s | 8 Mb/s | 7 GB |
 | 5 | 20 Mb/s | 40 Mb/s | 36 GB |
@@ -378,8 +381,8 @@ anything else is transcoded to about the limit.
 Some things to know:
 
 - **CPU doesn't grow with viewers.** Jellyfin transcodes each item once, no
-  matter how many screens watch it. Only the upload multiplies.
-- **When the upload runs out, everyone suffers.** Screens fall behind, stall
+  matter how many avatars watch it. Only the upload multiplies.
+- **When the upload runs out, everyone suffers.** Viewers fall behind, stall
   and seek to catch up. Many home connections upload only 10–40 Mb/s, which
   is a handful of viewers. Fiber is often symmetrical and copes much better.
 - **Avatars count even when they aren't watching closely.** Anyone nearby
@@ -398,18 +401,18 @@ at some cost in picture quality.
 If your server is at home, a small cloud virtual machine (VPS) with a cache
 can take the load off your connection. The VM is the public address that
 Second Life viewers use. It fetches each piece of video from home **once**
-and hands it to every screen from its own, much faster connection:
+and hands it to every viewer from its own, much faster connection:
 
 ```
-                 once per chunk                 once per screen
+                 once per chunk                 once per viewer
 home: slvideo  ───────────────▶  cloud VM: Caddy + nginx cache  ───────────▶  SL viewers
      + Jellyfin   (≤ 12 Mb/s)      (stores recent video on disk)               (N × bitrate)
 ```
 
 With everyone watching together, home uploads about one stream (capped at
-12 Mb/s in the example config) however many screens there are. The VM's
+12 Mb/s in the example config) however many avatars are watching. The VM's
 own bandwidth then becomes the limit. In one test, a VM with 2 vCPUs and
-4 GB of RAM served about 320 Mb/s over HTTPS, roughly 40 screens at 8 Mb/s.
+4 GB of RAM served about 320 Mb/s over HTTPS, roughly 40 viewers at 8 Mb/s.
 Check your provider's traffic allowance and the price per extra GB: the
 table above is now the VM's traffic.
 

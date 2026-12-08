@@ -79,17 +79,20 @@ sudo -u jellyfin git clone https://github.com/pepper-zamora/slvideo.git /var/lib
 ### 2. Create the Python environment
 
 ```
-cd /var/lib/jellyfin/slvideo
-sudo -u jellyfin python3 -m venv venv
-sudo -u jellyfin venv/bin/pip install -r app/requirements.txt
-sudo -u jellyfin mkdir -m 700 state
+sudo -u jellyfin python3 -m venv /var/lib/jellyfin/slvideo/venv
+sudo -u jellyfin /var/lib/jellyfin/slvideo/venv/bin/pip install -r /var/lib/jellyfin/slvideo/app/requirements.txt
+sudo -u jellyfin mkdir -m 700 /var/lib/jellyfin/slvideo/state
 ```
+
+The commands use full paths because Jellyfin's home folder is usually
+closed to other users (mode 750), so `cd` into it fails unless you are
+`jellyfin` or root.
 
 ### 3. Settings
 
 ```
-sudo -u jellyfin cp app/deploy/slvideo.env.example slvideo.env
-sudo -u jellyfin install -m 755 app/deploy/slvideo.sh slvideo
+sudo -u jellyfin cp /var/lib/jellyfin/slvideo/app/deploy/slvideo.env.example /var/lib/jellyfin/slvideo/slvideo.env
+sudo -u jellyfin install -m 755 /var/lib/jellyfin/slvideo/app/deploy/slvideo.sh /var/lib/jellyfin/slvideo/slvideo
 ```
 
 Open `/var/lib/jellyfin/slvideo/slvideo.env` in an editor. The defaults suit
@@ -121,7 +124,7 @@ The `slvideo` wrapper you just installed runs commands with these settings.
 ### 4. Start the service
 
 ```
-sudo install -m 644 app/deploy/slvideo.service /etc/systemd/system/slvideo.service
+sudo install -m 644 /var/lib/jellyfin/slvideo/app/deploy/slvideo.service /etc/systemd/system/slvideo.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now slvideo
 curl http://127.0.0.1:8099/healthz        # prints "ok"
@@ -350,9 +353,10 @@ to go back to the idle picture.
   themselves when the player page changes. After a reboot, slvideo keeps
   trying to resume for about 5 minutes while Jellyfin starts up.
 - Status: `curl http://127.0.0.1:8099/state` and `curl http://127.0.0.1:8099/stats`.
-- Update: `cd /var/lib/jellyfin/slvideo/app && sudo -u jellyfin git pull`,
-  then `sudo -u jellyfin ../venv/bin/pip install -r requirements.txt` and
-  restart.
+- Update: `sudo -u jellyfin git -C /var/lib/jellyfin/slvideo/app pull`, then
+  `sudo -u jellyfin /var/lib/jellyfin/slvideo/venv/bin/pip install -r /var/lib/jellyfin/slvideo/app/requirements.txt`
+  and restart. If `slvideo.service` changed, copy it to `/etc/systemd/system/`
+  again and run `sudo systemctl daemon-reload` first.
 - Uninstall: `sudo systemctl disable --now slvideo`,
   `sudo rm /etc/systemd/system/slvideo.service`,
   `sudo rm -r /var/lib/jellyfin/slvideo`, remove the reverse proxy path, and

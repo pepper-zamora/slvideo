@@ -203,7 +203,9 @@ libraries. To let an account cast, turn on *Dashboard → Users → (the
 account) → Allow remote control of shared devices*.
 
 (If you stop after `login`, slvideo belongs to that one account instead: only
-it, and accounts allowed to control other users' sessions, see it.)
+it, and accounts allowed to control other users' sessions, see it. Everything
+then plays as that account, whoever casts, because slvideo fetches the video
+with that account's sign-in.)
 
 The running service picks up the sign-in by itself within a few seconds. In
 Jellyfin's web UI, the cast button should now list **Second Life**.
@@ -311,10 +313,17 @@ idle picture.
 
 ### Who's in charge
 
-There is one screen and one queue. Whoever casts last replaces what was
-playing, and anyone who can cast can pause, seek or stop it. Items are
-looked up as the person who cast them, so nobody can put something on the
-screen that their own account can't see.
+There is one queue, shown on every screen that uses your player URL.
+Whoever presses Play last replaces what was playing, and anyone who can cast
+can pause, seek or stop it. *Play next* and *Add to queue* add to the
+current queue instead of replacing it.
+
+Each item plays as the person who queued it, so nobody can put something
+on the screen that their own account can't see. An item someone else added
+plays as them, even if the person who started the queue couldn't see it.
+An item Jellyfin refuses to play is skipped. (This needs the shared-device
+sign-in from step 6; signed in as a single account, everything plays as
+that account.)
 
 To play things in your own browser again, click the cast icon and choose
 your browser (or *Disconnect*). Press **Stop** first if you want the screen

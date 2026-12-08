@@ -258,12 +258,16 @@ class Jellyfin:
         )
 
     async def _user(self, user_id: str | None) -> dict[str, str]:
-        """Query parameters that make Jellyfin answer as this user: the person
-        who cast (so they only get what their account may see), else the
-        signed-in user. Signed in with an API key and no caster known (a
-        restart restoring older state, a test cast), an administrator: Jellyfin
-        won't plan playback for nobody."""
-        uid = user_id or self.user_id or await self._admin_id()
+        """Query parameters that make Jellyfin answer as the right user.
+
+        Shared device (API key): the person who cast, so they only get what
+        their account may see; with no caster known (older saved state, a
+        test cast), an administrator, since Jellyfin won't plan playback for
+        nobody. Signed in as a user (`slvideo login` without `shared`): always
+        that user, because the media relay fetches the stream with that
+        user's token, which can't play what only another account may see.
+        """
+        uid = self.user_id or user_id or await self._admin_id()
         return {"userId": uid} if uid else {}
 
     async def _admin_id(self) -> str | None:

@@ -38,13 +38,16 @@ CFG = web.AppKey("cfg", Config)
 PLAYER = web.AppKey("player", Player)
 HTTP = web.AppKey("http", aiohttp.ClientSession)
 CLIENTS = web.AppKey("clients", set)
+SOCKETS = web.AppKey("sockets", set)
 
 
 def create_app(cfg: Config) -> web.Application:
     app = web.Application()
     app[CFG] = cfg
     app[CLIENTS] = set()
+    app[SOCKETS] = set()
     app.cleanup_ctx.append(_lifecycle)
+    app.on_shutdown.append(_close_viewers)
     app.router.add_get("/", index)
     app.router.add_get("/idle", idle_image)
     app.router.add_get("/state", state)
@@ -81,6 +84,13 @@ async def _lifecycle(app: web.Application):
         t.cancel()
     await http.close()
     await api.close()
+
+
+async def _close_viewers(app: web.Application) -> None:
+    """On shutdown, close viewer websockets: the server waits for every open
+    handler to finish, and these never would (players reconnect by themselves)."""
+    for ws in list(app[SOCKETS]):
+        await ws.close(code=aiohttp.WSCloseCode.GOING_AWAY, message=b"restarting")
 
 
 async def _connect_when_signed_in(jf: Jellyfin, player: Player) -> None:
@@ -171,6 +181,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     app = request.app
     q: asyncio.Queue[str] = asyncio.Queue()
     app[CLIENTS].add(q)
+    app[SOCKETS].add(ws)
     q.put_nowait(json.dumps(_with_idle(app, app[PLAYER].snapshot())))
 
     async def sender() -> None:
@@ -194,6 +205,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
                          json.dumps({k: data.get(k) for k in ("state", "caps") if data.get(k)})[:1500])
     finally:
         app[CLIENTS].discard(q)
+        app[SOCKETS].discard(ws)
         send_task.cancel()
     return ws
 

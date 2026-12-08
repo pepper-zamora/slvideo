@@ -376,12 +376,20 @@ class Jellyfin:
                         async for msg in ws:
                             if msg.type != aiohttp.WSMsgType.TEXT:
                                 continue
-                            data = json.loads(msg.data)
-                            mtype = data.get("MessageType")
+                            try:
+                                data = json.loads(msg.data)
+                                mtype = data.get("MessageType")
+                            except (ValueError, AttributeError):
+                                log.warning("ignoring a malformed message from Jellyfin")
+                                continue
                             if mtype == "ForceKeepAlive":
                                 if keepalive:
                                     keepalive.cancel()
-                                keepalive = asyncio.create_task(self._keepalive(ws, float(data.get("Data") or 60)))
+                                try:
+                                    interval = float(data.get("Data") or 60)
+                                except (TypeError, ValueError):
+                                    interval = 60.0
+                                keepalive = asyncio.create_task(self._keepalive(ws, interval))
                             elif mtype == "KeepAlive":
                                 pass
                             else:
@@ -402,6 +410,10 @@ class Jellyfin:
                 log.warning("Jellyfin refused the websocket: HTTP %s", e.status)
             except (aiohttp.ClientError, OSError, RuntimeError) as e:
                 log.warning("Jellyfin connection failed: %s", type(e).__name__ if self.token and self.token in str(e) else e)
+            except Exception as e:
+                # Anything else: still reconnect, never leave the cast target dead.
+                # Only the type is logged, in case the message holds the token.
+                log.warning("Jellyfin connection broke unexpectedly: %s", type(e).__name__)
             await asyncio.sleep(delay)
             delay = min(delay * 2, 60.0)
 

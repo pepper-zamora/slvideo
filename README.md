@@ -106,6 +106,7 @@ most setups:
 | `SLVIDEO_MAX_BITRATE` | `8000000` | Anything above this many bits per second is transcoded down. Every avatar watching makes its own connection and pulls its own copy of the stream, so your upload is about bitrate × viewers (three avatars at one screen count three times). |
 | `SLVIDEO_MAX_WIDTH` | `1920` | Anything wider is transcoded down. |
 | `SLVIDEO_START_DELAY`, `SLVIDEO_SEEK_DELAY` | `3`, `2` | Seconds of lead time after starting or seeking, so every viewer has loaded before the clock runs. |
+| `SLVIDEO_IDLE_STOP_MINUTES` | `5` | Stop by itself after this many minutes with nobody watching, so a forgotten cast (on repeat, or paused) doesn't run forever. `0` turns it off. |
 
 **Your still image.** Out of the box the screen shows a placeholder that
 says "Place your still image here" whenever nothing is cast. To use your own
@@ -309,7 +310,9 @@ page. Click it for the full remote control:
   viewer.
 
 When the queue ends or someone presses Stop, the screen goes back to the
-idle picture.
+idle picture. So it does after 5 minutes with nobody watching
+(`SLVIDEO_IDLE_STOP_MINUTES`), which catches a cast left on repeat or
+paused.
 
 ### Who's in charge
 

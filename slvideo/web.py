@@ -71,6 +71,7 @@ async def _lifecycle(app: web.Application):
     app[HTTP] = http
     app[PLAYER] = player
     player.listeners.append(lambda msg: _broadcast(app, msg))
+    player.viewer_count = lambda: len(app[CLIENTS])
     tasks = [
         asyncio.create_task(player.tick_forever()),
         asyncio.create_task(_connect_when_signed_in(jf, player)),

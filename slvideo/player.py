@@ -111,6 +111,10 @@ class Player:
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
         self.lock = asyncio.Lock()
         self._last_report = 0.0
+        # How many viewers are connected (set by the web side); and since when
+        # nobody has been, while something is cast.
+        self.viewer_count: Callable[[], int] = lambda: 1
+        self._unwatched_since: float | None = None
 
     # -- clock ------------------------------------------------------------
 
@@ -551,13 +555,17 @@ class Player:
     # -- background work ---------------------------------------------------
 
     async def tick_forever(self) -> None:
-        """Advance at the end of each item and send progress to Jellyfin."""
+        """Advance at the end of each item, send progress to Jellyfin, and
+        stop when nobody has watched for a while."""
         while True:
             await asyncio.sleep(0.5)
             try:
                 async with self.lock:
                     c = self.current
                     if c is None:
+                        self._unwatched_since = None
+                        continue
+                    if await self._stopped_unwatched():
                         continue
                     if c.duration and not self.paused and self.position() >= c.duration:
                         await self._item_ended()
@@ -566,6 +574,24 @@ class Player:
             except Exception:
                 log.exception("tick failed")
                 self._changed()  # make sure viewers match whatever state we ended in
+
+    async def _stopped_unwatched(self) -> bool:
+        """Stop if nobody has been connected for cfg.idle_stop seconds, so a
+        forgotten cast (on repeat, paused, or with no known length) doesn't
+        keep Jellyfin busy forever. True if it stopped."""
+        if self.cfg.idle_stop <= 0 or self.viewer_count() > 0:
+            self._unwatched_since = None
+            return False
+        now = time.time()
+        if self._unwatched_since is None:
+            self._unwatched_since = now
+            return False
+        if now - self._unwatched_since < self.cfg.idle_stop:
+            return False
+        log.info("nobody has watched for %d min: stopping", round(self.cfg.idle_stop / 60))
+        self._unwatched_since = None
+        await self._stop()
+        return True
 
     async def _report(self, event: str, event_name: str | None = None) -> None:
         c = self.current

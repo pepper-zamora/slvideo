@@ -25,6 +25,7 @@ class Config:
     max_width: int
     start_delay: float
     seek_delay: float
+    idle_stop: float = 300.0
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -41,4 +42,6 @@ class Config:
             # so every viewer has loaded the video by the time the clock runs.
             start_delay=float(_env("START_DELAY", "3")),
             seek_delay=float(_env("SEEK_DELAY", "2")),
+            # Stop by itself after this long with nobody watching (0 = never).
+            idle_stop=float(_env("IDLE_STOP_MINUTES", "5")) * 60,
         )

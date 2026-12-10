@@ -336,10 +336,10 @@
   }
 
   // Music video mode, the way music channels do it: the title is on screen from 0:02 to
-  // 0:09, and again from 9 s before the end to 2 s before the end (when the length is
+  // 0:14, and again from 14 s before the end to 2 s before the end (when the length is
   // known). Driven by the shared clock's position, so every viewer shows it together,
   // late joiners included, and it stays put while paused.
-  const MV_START = [2, 9], MV_END = [9, 2];
+  const MV_START = [2, 14], MV_END = [14, 2];
   function musicTitleTick() {
     if (MODE !== "music") return;
     let on = false;

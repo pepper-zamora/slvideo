@@ -241,7 +241,7 @@ to the player. Touch any **other** face (as the owner) for a menu:
 - **Mode**: how titles show. **General** (the default) puts the title in a box
   near the bottom centre for 6 seconds. **Music Video** shows the title over the
   artist at the bottom right, inside the title-safe area, with a drop shadow,
-  from 0:02 to 0:09 and again for 7 seconds ending 2 seconds before the end.
+  from 0:02 to 0:14 and again for 12 seconds ending 2 seconds before the end.
   An "Artist - Title" name is split at the artist Jellyfin lists (or at the
   first " - "). The screen goes back to General after 5 minutes with nobody
   watching. The mode is part of the page address (`?mode=music`).

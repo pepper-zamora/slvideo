@@ -290,6 +290,16 @@ class Player:
             for i in items:
                 i[CASTER] = controller
         cmd = d.get("PlayCommand", "PlayNow")
+        if cmd == "PlayNow" and self._is_current_at_its_spot(items, d):
+            # Play for what's already playing, where it is now: Jellyfin has no
+            # "clear queue" command for remote players, so this is how to ask
+            # for one (Resume on the playing item does it). Keep playing without
+            # a restart and drop the rest of the queue.
+            self.queue = [self.queue[self.index]]
+            self.index = 0
+            self._save()
+            await self._report("progress")
+            return
         if cmd in ("PlayNext", "PlayLast") and self.current:
             if cmd == "PlayNext":
                 self.queue[self.index + 1 : self.index + 1] = items
@@ -311,6 +321,22 @@ class Player:
             audio_index=d.get("AudioStreamIndex"),
             subtitle_index=d.get("SubtitleStreamIndex"),
         )
+
+    def _is_current_at_its_spot(self, items: list[dict[str, Any]], d: dict[str, Any]) -> bool:
+        """True if a Play asks for just the playing item, at about its current
+        position (Resume on it), with the same stream and tracks. Play from the
+        start, or with other audio or subtitles, still restarts it."""
+        c = self.current
+        if c is None or len(items) != 1 or not 0 <= self.index < len(self.queue):
+            return False
+        if items[0].get("Id", "").replace("-", "").lower() != c.item_id.replace("-", "").lower():
+            return False
+        for key, now in (("MediaSourceId", c.media_source_id), ("AudioStreamIndex", c.audio_index),
+                         ("SubtitleStreamIndex", c.subtitle_index)):
+            if d.get(key) is not None and d[key] != now:
+                return False
+        start = (d.get("StartPositionTicks") or 0) / TICKS
+        return abs(start - self.position()) <= 30
 
     async def _playstate(self, d: dict[str, Any]) -> None:
         cmd = d.get("Command")

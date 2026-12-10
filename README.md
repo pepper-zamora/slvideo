@@ -317,6 +317,11 @@ page. Click it for the full remote control:
   reloads the stream at the same position.
 - **Play next** and **Add to queue** (in an item's ⋮ menu) add items after
   the current one or at the end of the queue, without interrupting it.
+- **Clearing the queue:** Jellyfin's web client has no working "Clear queue"
+  for a cast device (and Jellyfin has no command for it). Instead, open the
+  item that's playing and press **Resume**: the rest of the queue is dropped
+  and the item keeps playing without a restart. (Play from the start on it
+  still restarts it.)
 - **Volume** does nothing: each avatar sets their own media volume in their
   viewer.
 

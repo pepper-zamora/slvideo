@@ -584,6 +584,35 @@ async def _wait(cond, tries=150):
     return False
 
 
+def test_play_on_the_playing_item_clears_the_queue(run, tmp_path):
+    """Jellyfin has no clear-queue command for remote players: Play (Resume) for
+    the playing item at its current spot drops the rest of the queue and keeps
+    playing without a restart. Play from the start still restarts it."""
+    async def body():
+        fake, app, url, runners = await setup_pair(tmp_path)
+        player = app[PLAYER]
+        await fake.push("Play", {"ItemIds": [MOVIE, SHOW, OTHER], "PlayCommand": "PlayNow",
+                                 "StartPositionTicks": 100 * 10**7})
+        assert await _wait(lambda: player.current is not None)
+        token, entry = player.current.token, player.current.playlist_item_id
+        await fake.push("Play", {"ItemIds": [MOVIE], "PlayCommand": "PlayNow",
+                                 "StartPositionTicks": int(player.position() * 10**7) - 5 * 10**7})
+        assert await _wait(lambda: len(player.queue) == 1)
+        assert player.index == 0 and player.current.token == token, "kept playing, no restart"
+        assert player.current.playlist_item_id == entry
+        assert abs(player.position() - 100) < 5
+        saved = json.loads((tmp_path / "state" / "playback.json").read_text())
+        assert [i["Id"] for i in saved["queue"]] == [MOVIE]
+        # Play from the start on the same item: a real restart.
+        await fake.push("Play", {"ItemIds": [MOVIE], "PlayCommand": "PlayNow", "StartPositionTicks": 0})
+        assert await _wait(lambda: player.current and player.current.token != token)
+        assert player.position() < 5
+        for r in reversed(runners):
+            await r.cleanup()
+
+    run(body())
+
+
 def test_repeat_one_loops_the_item(run, tmp_path):
     async def body():
         fake, app, url, runners = await setup_pair(tmp_path)

@@ -87,7 +87,7 @@ def test_two_viewers_stay_in_sync(tmp_path, test_video, monkeypatch):
                 worst = max(worst, *map(abs, await errors()))
                 await asyncio.sleep(0.5)
             print(f"worst error while playing: {worst:.3f} s")
-            assert worst < 0.25
+            assert worst < 0.35  # the page lets up to 0.25 s pass before it corrects
 
             await fake.push("Playstate", {"Command": "Pause"})
             await asyncio.sleep(1.5)
@@ -103,7 +103,7 @@ def test_two_viewers_stay_in_sync(tmp_path, test_video, monkeypatch):
                 worst = max(worst, *map(abs, await errors()))
                 await asyncio.sleep(0.5)
             print(f"worst error after seek: {worst:.3f} s")
-            assert worst < 0.25
+            assert worst < 0.35  # the page lets up to 0.25 s pass before it corrects
             assert player.position() > 50
 
             await fake.push("Playstate", {"Command": "Stop"})

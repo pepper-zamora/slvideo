@@ -20,10 +20,14 @@
     video.classList.toggle("hidden", !on);
   }
 
+  // Every speed change or pause is an audible glitch, and browser clocks wobble by
+  // tens of milliseconds (Firefox, Safari), so small errors are left alone: a
+  // correction starts only past DRIFT and then runs at one speed until within FINE.
   const HARD_BEHIND = 1.0;  // seconds behind before we jump instead of speeding up
-  const AHEAD_HOLD = 0.15;  // seconds ahead before we pause and wait
-  const FINE = 0.04;        // close enough: play at normal speed
-  const MAX_RATE_ADJ = 0.1; // at most ±10 % speed while correcting
+  const AHEAD_HOLD = 1.0;   // seconds ahead before we pause and wait
+  const DRIFT = 0.25;       // seconds off before we change speed at all
+  const FINE = 0.04;        // a correction ends this close to the clock
+  const RATE_ADJ = 0.05;    // ±5 % speed while correcting
 
   // ---- server clock ----------------------------------------------------
   // offset = server time - local time, from the ping with the lowest round trip.
@@ -169,6 +173,7 @@
   let holdTimer = null;
   let seekLead = 0.5;   // learned: how long a seek takes until playable
   let seekStart = 0;
+  let correcting = 0;   // -1 slowing down, +1 speeding up, 0 normal speed
 
   function applyState(s) {
     st = s;
@@ -267,7 +272,10 @@
   }
   function clearHold() { holding = false; clearTimeout(holdTimer); }
 
-  function setRate(r) { if (Math.abs(video.playbackRate - r) > 0.005) video.playbackRate = r; }
+  function setRate(r) {
+    if (r === 1) correcting = 0;
+    if (Math.abs(video.playbackRate - r) > 0.005) video.playbackRate = r;
+  }
 
   function sync() {
     if (!st || st.mode !== "video" || !ready || video.seeking) return;
@@ -295,8 +303,9 @@
     if (err < -HARD_BEHIND) { seekTo(seekPoint()); return; }
     if (video.paused) play();
     if (video.readyState < 3) return; // buffering
-    if (Math.abs(err) < FINE) setRate(1);
-    else setRate(1 - Math.min(Math.max(err * 0.5, -MAX_RATE_ADJ), MAX_RATE_ADJ));
+    if (!correcting && Math.abs(err) > DRIFT) correcting = err > 0 ? -1 : 1;
+    if (correcting && (Math.abs(err) < FINE || correcting * err > 0)) correcting = 0;
+    setRate(correcting ? 1 + correcting * RATE_ADJ : 1);
   }
 
   function play() {

@@ -34,11 +34,12 @@ Jellyfin web UI ──"Play On"──▶ Jellyfin ──websocket──▶ slvid
 - **Shared timeline.** The server owns the clock: while playing, the position
   at time *t* is `pos + (t − at)`. Every viewer estimates the server's clock
   and computes the same position. Small drift is fixed by nudging the playback
-  speed (±10 %), large drift by seeking. A new item or seek starts a few
+  speed (±5 %), large drift by seeking. A new item or seek starts a few
   seconds in the future so every viewer has loaded by then.
 - **Streams.** MP4 (H.264/AAC) and WebM files are relayed as they are.
   Everything else is transcoded by Jellyfin to H.264/AAC HLS and played with
-  [hls.js](https://github.com/video-dev/hls.js). Subtitles chosen in Jellyfin
+  [hls.js](https://github.com/video-dev/hls.js), or on iPhone and iPad with
+  Safari's own HLS player (hls.js stutters there). Subtitles chosen in Jellyfin
   are burned in, so everyone sees the same thing.
 - **Locked-down relay.** Each cast item gets a fresh random URL. Only GET and
   HEAD requests for the current item with the current random token are

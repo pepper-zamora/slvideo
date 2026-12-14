@@ -25,7 +25,14 @@
   // correction starts only past DRIFT and then runs at one speed until within FINE.
   const HARD_BEHIND = 1.0;  // seconds behind before we jump instead of speeding up
   const AHEAD_HOLD = 1.0;   // seconds ahead before we pause and wait
-  const DRIFT = 0.25;       // seconds off before we change speed at all
+  // iPhone/iPad (iPadOS reports itself as a Mac with touch). hls.js there runs on
+  // ManagedMediaSource, which stalls briefly at segment appends, so HLS goes to Safari's own
+  // player. That one fetches nothing while paused (seeks included), so it is kept playing
+  // while it seeks. Speed changes are visible hiccups on iOS: it tolerates more drift.
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const NATIVE_HLS = IOS && !!video.canPlayType("application/vnd.apple.mpegurl");
+  const DRIFT = IOS ? 0.5 : 0.25;  // seconds off before we change speed at all
   const FINE = 0.04;        // a correction ends this close to the clock
   const RATE_ADJ = 0.05;    // ±5 % speed while correcting
 
@@ -63,6 +70,8 @@
       av1: mse('video/mp4; codecs="av01.0.08M.08"'),
       opus: mse('audio/webm; codecs="opus"'),
       hlsjs: !!(window.Hls && Hls.isSupported()),
+      ios: IOS,
+      nativeHls: NATIVE_HLS,
     };
   }
   // Average brightness (0-255) of the current frame, to tell "the video is
@@ -212,7 +221,7 @@
       ready = true;
       sync();
     }, { once: true });
-    if (v.kind === "hls" && window.Hls && Hls.isSupported()) {
+    if (v.kind === "hls" && !NATIVE_HLS && window.Hls && Hls.isSupported()) {
       hls = new Hls({ startPosition: start, maxBufferLength: 30, backBufferLength: 30 });
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
@@ -278,8 +287,11 @@
   }
 
   function sync() {
-    if (!st || st.mode !== "video" || !ready || video.seeking) return;
+    if (!st || st.mode !== "video" || !ready) return;
     const v = st.video;
+    // Safari's own HLS player loads nothing while paused: a seek would never finish.
+    if (NATIVE_HLS && !v.paused && video.paused && !holding) play();
+    if (video.seeking) return;
     const ct = video.currentTime;
 
     if (v.paused) {
@@ -308,10 +320,14 @@
     setRate(correcting ? 1 + correcting * RATE_ADJ : 1);
   }
 
+  let playPending = false;
   function play() {
+    if (playPending) return;
     const p = video.play();
     if (!p) return;
-    p.catch((e) => {
+    playPending = true;
+    p.then(() => { playPending = false; }, (e) => {
+      playPending = false;
       if (e.name !== "NotAllowedError") { noteError(`play() ${e.name}`); return; }
       noteError("autoplay with sound blocked");
       // Autoplay with sound is blocked here: play muted, ask for a click.
